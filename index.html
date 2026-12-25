@@ -137,11 +137,21 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
 details{margin-top:12px;font-size:14px}summary{cursor:pointer;font-weight:700}
 .ct2{width:100%;border-collapse:collapse;margin:8px 0;text-align:center}.ct2 th,.ct2 td{border:1px solid var(--line);padding:6px}.ct2 caption{text-align:start;font-weight:700;padding:6px 0}
 .sw{display:inline-block;width:14px;height:14px;border-radius:50%;border:1px solid var(--line);margin-inline-end:6px;vertical-align:-2px}
+.xmas .top{background:#b3122b;color:#fff}
+.xmas header::after{content:"";display:block;height:6px;background:repeating-linear-gradient(90deg,#b3122b 0 24px,#1f6b3a 24px 48px,#e8c25a 48px 72px)}
+.xmas .badge{background:#1f6b3a}
+.xmas .cta{background:#b3122b;color:#fff}
+.xmas .cartb{border-color:#b3122b;color:#b3122b}
+.xmas nav button:hover,.xmas nav button.on{border-color:#b3122b}
+.xmas .chip.on{background:#b3122b;border-color:#b3122b;color:#fff}
+.xmas .wa{background:#b3122b;color:#fff}
+.xmas .sh h2::after{content:" 🎄"}
+#snow{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:15}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}
 </style>
 </head>
 <body>
-<div class="top">تصاميم جديدة بتتضاف كل أسبوع</div>
+<div class="top" id="topMsg">تصاميم جديدة بتتضاف كل أسبوع</div>
 <header>
   <div class="w bar">
     <a class="logo" href="#" aria-label="RABKA"><img src="logo.png" alt="RABKA"></a>
@@ -546,6 +556,27 @@ $('sendIg').onclick = () => { try{ navigator.clipboard.writeText($('otext').valu
 $('prodN').textContent = 'التصنيع بالطلب: التجهيز حوالي ' + PROD_DAYS + ' أيام قبل الشحن.';
 $('prodP').textContent = 'كل قطعة بتتصنّع بالطلب، فمدة التجهيز حوالي ' + PROD_DAYS + ' أيام قبل الشحن، وبعدها وقت التوصيل زي الجدول تحت.';
 updateCart();
+
+// ===== ثيم الكريسماس: بيشتغل لوحده من 15 ديسمبر لحد 7 يناير كل سنة، وبعدها بيقفل =====
+function xmasOn(){
+  document.body.classList.add('xmas');
+  $('topMsg').textContent = '🎄 كل سنة وانتم طيبين · Merry Christmas from RABKA 🎁';
+  $('heroT').textContent = 'Merry Christmas 🎄';
+  if(matchMedia('(prefers-reduced-motion:reduce)').matches) return;
+  const c = document.createElement('canvas'); c.id = 'snow'; document.body.appendChild(c);
+  const g = c.getContext('2d'); let w, h;
+  const size = () => { w = c.width = innerWidth; h = c.height = innerHeight; };
+  size(); addEventListener('resize', size);
+  const dark = matchMedia('(prefers-color-scheme: dark)').matches;
+  g.fillStyle = dark ? 'rgba(255,255,255,.85)' : 'rgba(110,140,185,.6)';
+  const f = Array.from({length: innerWidth < 600 ? 35 : 70}, () => ({x: Math.random() * w, y: Math.random() * h, r: 1 + Math.random() * 2.5, v: .4 + Math.random(), d: Math.random() * 6.28}));
+  (function tick(){
+    g.clearRect(0, 0, w, h);
+    f.forEach(p => { p.y += p.v; p.d += .01; p.x += Math.sin(p.d) * .5; if(p.y > h){ p.y = -5; p.x = Math.random() * w; } g.beginPath(); g.arc(p.x, p.y, p.r, 0, 6.28); g.fill(); });
+    requestAnimationFrame(tick);
+  })();
+}
+{ const t = new Date(), m = t.getMonth(), d = t.getDate(); if((m === 11 && d >= 15) || (m === 0 && d <= 7)) xmasOn(); }
 
 fetch('designs.json', {cache: 'no-store'})
   .then(r => r.ok ? r.json() : {})
