@@ -215,6 +215,7 @@ details{margin-top:12px;font-size:14px}summary{cursor:pointer;font-weight:700}
   <div id="cartList"></div>
   <div id="cartSum" class="sum" hidden>
     <div class="tt"><span>المنتجات</span><b id="cartSub"></b></div>
+    <p class="pol" id="offerN" hidden></p>
     <p class="pol">الشحن بيتحسب في الخطوة الجاية حسب محافظتك ومنطقتك.</p>
     <button class="wa" id="toCo" style="width:100%">إتمام الطلب</button>
   </div>
@@ -285,13 +286,16 @@ const PRICES = {
   'half-zip': {'Boxy':899},
   'straight-pants': 690
 };
-const priceFor = (c, f) => { const p = PRICES[c]; return typeof p === 'number' ? p : (p && p[f]) || null; };
+// عرض الكريسماس: أي هودي أو راوند (أي قصّة) بـ 699، واتنين بـ 1350. بيقفل لوحده في 8 يناير.
+const OFFER = {cats: ['hoodie', 'round'], one: 699, two: 1350, until: new Date(2027, 0, 8)};
+const offerOn = c => new Date() < OFFER.until && OFFER.cats.includes(c);
+const priceFor = (c, f) => { if(offerOn(c)) return OFFER.one; const p = PRICES[c]; return typeof p === 'number' ? p : (p && p[f]) || null; };
 const minPrice = c => { const p = PRICES[c]; return typeof p === 'number' ? p : p ? Math.min(...Object.values(p)) : null; };
 const fromTxt = c => { const p = PRICES[c]; return (p && typeof p === 'object' && new Set(Object.values(p)).size > 1) ? 'من ' : ''; };
-const priceLine = c => { const p = PRICES[c]; if(typeof p === 'number') return money(p); const v = Object.values(p); return new Set(v).size === 1 ? money(v[0]) : Object.entries(p).map(([f, x]) => f + ' ' + x).join(' · ') + ' جنيه'; };
+const priceLine = c => { if(offerOn(c)) return `🎄 ${money(OFFER.one)} · اتنين بـ ${money(OFFER.two)}`; const p = PRICES[c]; if(typeof p === 'number') return money(p); const v = Object.values(p); return new Set(v).size === 1 ? money(v[0]) : Object.entries(p).map(([f, x]) => f + ' ' + x).join(' · ') + ' جنيه'; };
 function updatePrice(){
   const p = priceFor(cur.c, fit);
-  $('dP').textContent = p ? money(p) : '';
+  $('dP').textContent = p ? money(p) + (offerOn(cur.c) ? ' · اتنين بـ ' + money(OFFER.two) : '') : '';
 }
 const SIZES = ['M','L','XL','XXL'];
 const PROD_DAYS = 5; // مدة التجهيز قبل الشحن (بالأيام)
@@ -441,7 +445,12 @@ $('dlg').addEventListener('click', e => { if(e.target === $('dlg')) $('dlg').clo
 let cart = [], cur = null, size = '', color = '', fit = '', ord = null;
 try{ cart = JSON.parse(localStorage.getItem('rb_cart') || '[]'); }catch(_){}
 const money = v => v.toLocaleString('en-US') + ' جنيه';
-const sub = () => cart.reduce((a, x) => a + (priceFor(x.c, x.f) || 0) * x.q, 0);
+const offerQty = () => cart.reduce((a, x) => a + (offerOn(x.c) ? x.q : 0), 0);
+const sub = () => {
+  const n = offerQty();
+  const rest = cart.reduce((a, x) => a + (offerOn(x.c) ? 0 : (priceFor(x.c, x.f) || 0) * x.q), 0);
+  return rest + Math.floor(n / 2) * OFFER.two + (n % 2) * OFFER.one;
+};
 const priceOf = (g, a) => { const o = GOVS[g]; if(!o) return null; return (a && o.a && o.a[a]) || o.d || null; };
 const shipOf = (g, a) => { const r = priceOf(g, a); return r ? r[0] : null; };
 function updateCart(){
@@ -453,6 +462,9 @@ function updateCart(){
   if(!cart.length){ el.innerHTML = '<div class="empty">السلة فاضية.</div>'; return; }
   el.innerHTML = cart.map((x, i) => `<div class="ci"><img src="${img(x.c, x.n, 1)}" alt=""><div class="ct"><b>${label(x.c)}</b><small>${x.f ? x.f + ' · ' : ''}المقاس ${x.s} · اللون ${x.col || '-'} · ${money(priceFor(x.c, x.f))}</small><div class="q"><button data-q="${i}:-1" aria-label="أقل">−</button><span>${x.q}</span><button data-q="${i}:1" aria-label="أكتر">+</button><button class="rmv" data-rm="${i}">حذف</button></div></div></div>`).join('');
   $('cartSub').textContent = money(sub());
+  const oq = offerQty();
+  $('offerN').hidden = !oq;
+  $('offerN').textContent = oq % 2 ? 'عرض الكريسماس: ضيف قطعة تانية (هودي أو راوند) وخد الاتنين بـ ' + money(OFFER.two) : 'عرض الكريسماس متطبّق: كل اتنين بـ ' + money(OFFER.two);
 }
 function sumHTML(){
   const s = sub(), r = priceOf($('gov').value, $('area').value), g = r ? r[0] : null;
@@ -540,7 +552,7 @@ async function notifyOwner(o){
   const tag = x => `${label(x.c)} (كود ${x.n})${x.f ? ' ' + x.f : ''} | ${x.s} | ${x.col || '-'} | x${x.q}`;
   const lines = o.items.map(x => `• ${tag(x)}\n${url(x)}`).join('\n');
   await send('sendMessage', {text: `🛍 طلب جديد ${o.id}\n⏳ مستني سكرين التحويل على انستجرام (متشحنش قبله)\n\n${lines}\n\n👤 ${o.name}\n📞 ${o.phone}\n📍 ${o.gov}${o.area ? ' - ' + o.area : ''}\n🏠 ${o.addr}\n` +
-    (o.note ? `📝 ${o.note}\n` : '') + `\n💰 منتجات ${o.sub} + شحن ${o.ship} = ${o.total} جنيه`});
+    (o.note ? `📝 ${o.note}\n` : '') + `\n💰 منتجات ${o.sub}${o.items.some(x => offerOn(x.c)) ? ' (بعد عرض الكريسماس)' : ''} + شحن ${o.ship} = ${o.total} جنيه`});
   for(const x of o.items.slice(0, 6)){
     await new Promise(r => setTimeout(r, 1100));
     await send('sendPhoto', {photo: url(x), caption: `${tag(x)} (${o.id})`});
@@ -577,6 +589,7 @@ function xmasOn(){
   })();
 }
 { const t = new Date(), m = t.getMonth(), d = t.getDate(); if((m === 11 && d >= 15) || (m === 0 && d <= 7)) xmasOn(); }
+if(new Date() < OFFER.until) $('topMsg').textContent = '🎄 عرض الكريسماس: أي هودي أو راوند بـ ' + money(OFFER.one) + ' · اتنين بـ ' + money(OFFER.two) + ' بدل 1,500';
 
 fetch('designs.json', {cache: 'no-store'})
   .then(r => r.ok ? r.json() : {})
